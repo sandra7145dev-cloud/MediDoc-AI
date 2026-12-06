@@ -1,0 +1,24 @@
+
+# LangChain and LangGraph
+langchain
+langchain-community
+langchain-text-splitters
+langchain-groq
+langchain-chroma
+langchain-huggingface
+langgraph
+
+# Embeddings
+sentence-transformers
+
+# Document processing
+pypdf
+docx2txt
+
+# Backend
+fastapi
+uvicorn[standard]
+python-multipart
+
+# Environment configuration
+python-dotenv

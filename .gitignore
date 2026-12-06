@@ -1,0 +1,23 @@
+
+# Virtual environment
+.venv/
+venv/
+
+# Environment variables and API keys
+.env
+.env.*
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# ChromaDB generated database
+data/chroma_db/
+
+# Uploaded documents (keep local)
+data/uploads/
+
+# Editor and operating system files
+.vscode/
+.DS_Store
+Thumbs.db
