@@ -78,6 +78,41 @@ def search_documents(
     return results
 
 
+
+def search_documents_with_scores(
+    query: str,
+    session_id: str,
+    k: int = 4,
+    collection_name: str = COLLECTION_NAME
+) -> list[tuple[Document, float]]:
+
+    # Validate the search query
+    if not query.strip():
+        raise ValueError("Search query cannot be empty.")
+
+    # Validate the session ID
+    if not session_id.strip():
+        raise ValueError("Session ID cannot be empty.")
+
+    # Connect to ChromaDB
+    vector_store = get_vector_store(collection_name)
+
+    # Retrieve documents with their cosine distances
+    results = vector_store.similarity_search_with_score(
+        query,
+        k=k,
+        filter={"session_id": session_id}
+    )
+
+    # Convert cosine distance into a relevance score
+    scored_results = [
+        (document, 1.0 - distance)
+        for document, distance in results
+    ]
+
+    return scored_results
+
+
 def ingest_document(
     file_path: str,
     session_id: str,
