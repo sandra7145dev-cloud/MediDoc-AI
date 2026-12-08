@@ -95,3 +95,30 @@ def split_documents(
     return chunks
 
 
+def process_document(
+    file_path: str,
+    session_id: str,
+    chunk_size: int = 1000,
+    chunk_overlap: int = 200
+) -> list[Document]:
+
+    # Validate the session ID
+    if not session_id.strip():
+        raise ValueError("Session ID cannot be empty.")
+
+    # Step 1: Load the document
+    documents = load_document(file_path)
+
+    # Step 2: Split the document into chunks
+    chunks = split_documents(
+        documents,
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap
+    )
+
+    # Step 3: Attach the session ID to every chunk
+    for chunk in chunks:
+        chunk.metadata["session_id"] = session_id
+
+    return chunks
+
