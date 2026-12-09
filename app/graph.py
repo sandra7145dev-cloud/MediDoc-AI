@@ -2,7 +2,9 @@
 from typing import TypedDict
 from langchain_core.documents import Document
 from app.rag_pipeline import retrieve_context, generate_answer
+from app.memory import get_chat_history
 from langgraph.graph import StateGraph, START, END
+from app.llm import llm
 
 
 
@@ -10,10 +12,88 @@ class MediDocState(TypedDict):
     question: str
     session_id: str
     collection_name: str
+
+    # Conversation memory
+    chat_history: list[dict]
+    rewritten_question: str
+
+    # RAG results
     retrieved_documents: list[Document]
     answer: str
     sources: list[dict]
     retrieved_chunks: int
+
+
+
+def load_conversation_history(state: MediDocState):
+    """Load previous messages for the current session."""
+
+    history = get_chat_history(
+        session_id=state["session_id"],
+        limit=10
+    )
+
+    return {
+        "chat_history": history
+    }
+
+
+
+def rewrite_question(state: MediDocState):
+    """Convert follow-up questions into standalone questions."""
+
+    question = state["question"]
+    history = state.get("chat_history", [])
+
+    # No previous conversation: use the original question.
+    if not history:
+        return {
+            "rewritten_question": question
+        }
+
+    conversation = "\n".join(
+        f"{message['role']}: {message['content']}"
+        for message in history
+    )
+
+    prompt = f"""
+    You are a question-rewriting assistant.
+
+    Use the conversation history to understand
+    the user's current question.
+
+    Rewrite the current question as a standalone
+    question that can be understood without
+    previous conversation context.
+
+    Rules:
+    - Preserve the user's original meaning.
+    - Resolve references such as it, its, they, and them.
+    - Do not answer the question.
+    - Do not add facts that are not in the conversation.
+    - If the question is already clear, keep it unchanged.
+    - Return only the rewritten question.
+
+    Conversation History:
+    {conversation}
+
+    Current Question:
+    {question}
+
+    Standalone Question:
+    """
+
+    response = llm.invoke(prompt)
+
+    rewritten_question = response.content.strip()
+
+    if not rewritten_question:
+        rewritten_question = question
+
+    return {
+        "rewritten_question": rewritten_question
+    }
+
 
 # TypedDict	Defines the structure of our state using named fields.
 # Document	Represents a document or a retrieved text chunk.
@@ -26,14 +106,14 @@ class MediDocState(TypedDict):
 # retrieved_chunks	Counts the retrieved relevant chunks.
 
 
-from app.rag_pipeline import retrieve_context
+
 
 
 def retrieve_documents(state: MediDocState):
-    """Retrieve relevant document chunks from ChromaDB."""
+    """Retrieve relevant document chunks using the rewritten question."""
 
     documents = retrieve_context(
-        question=state["question"],
+        question=state["rewritten_question"],
         session_id=state["session_id"],
         collection_name=state["collection_name"]
     )
@@ -41,6 +121,7 @@ def retrieve_documents(state: MediDocState):
     return {
         "retrieved_documents": documents
     }
+
 
 
 
@@ -57,7 +138,7 @@ def generate_response(state: MediDocState):
     """Generate an answer using the retrieved document context."""
 
     result = generate_answer(
-        question=state["question"],
+        question=state["rewritten_question"],
         retrieved_documents=state["retrieved_documents"]
     )
 
@@ -91,13 +172,30 @@ def route_after_validation(state: MediDocState):
 workflow = StateGraph(MediDocState)
 
 # Register nodes
+workflow.add_node(
+    "load_conversation_history",
+    load_conversation_history
+)
+
+workflow.add_node(
+    "rewrite_question",
+    rewrite_question
+)
 workflow.add_node("retrieve_documents", retrieve_documents)
 workflow.add_node("validate_context", validate_context)
 workflow.add_node("generate_response", generate_response)
 workflow.add_node("handle_no_context", handle_no_context)
 
 # Connect the nodes
-workflow.add_edge(START, "retrieve_documents")
+workflow.add_edge(START, "load_conversation_history")
+workflow.add_edge(
+    "load_conversation_history",
+    "rewrite_question"
+)
+workflow.add_edge(
+    "rewrite_question",
+    "retrieve_documents"
+)
 workflow.add_edge("retrieve_documents", "validate_context")
 
 # Conditional routing
